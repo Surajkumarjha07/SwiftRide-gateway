@@ -5,7 +5,11 @@ import redis from "../../config/redis.js";
 async function rideCancelledHandler({ message }: EachMessagePayload) {
     try {
         const { rideData } = JSON.parse(message.value!.toString());
-        const { rideId, captainId } = rideData;
+        const { rideId, captainId } = rideData ?? {};
+
+        // nothing to notify if no captain had accepted the ride yet
+        if (!captainId) return;
+
 
         const io = getIO();
 

@@ -3,7 +3,7 @@ import paymentProcessedNotifyCaptainHandler from "../handlers/paymentProcessedNo
 
 async function paymentProcessedNotifyCaptain() {
     try {
-        await payment_processed_notify_captain.subscribe({topic: "payment-processed-notify-captain", fromBeginning: true});
+        await payment_processed_notify_captain.subscribe({topic: "payment-settled", fromBeginning: false});
 
         await payment_processed_notify_captain.run({
             eachMessage: paymentProcessedNotifyCaptainHandler

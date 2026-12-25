@@ -3,7 +3,7 @@ import rideCancelledHandler from "../handlers/rideCancelled.handler.js";
 
 async function rideCancelled() {
     try {
-        await ride_cancelled_notify_captain.subscribe({topic: "ride-cancelled-notify-captain", fromBeginning: true});
+        await ride_cancelled_notify_captain.subscribe({topic: "ride-cancelled", fromBeginning: false});
 
         await ride_cancelled_notify_captain.run({
             eachMessage: rideCancelledHandler
