@@ -3,7 +3,7 @@ import rideConfirmedNotifyHandler from "../handlers/rideConfirmedNotify.handler.
 
 async function rideConfirmedNotifyUser() {
     try {
-        await ride_confirmed_notify_user.subscribe({topic: "ride-confirmed-notify-user", fromBeginning: true});
+        await ride_confirmed_notify_user.subscribe({topic: "ride-confirmed", fromBeginning: false});
 
         await ride_confirmed_notify_user.run({
             eachMessage: rideConfirmedNotifyHandler 

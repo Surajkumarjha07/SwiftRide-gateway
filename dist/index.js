@@ -47,18 +47,14 @@ var kafka = new Kafka({
 var kafkaClient_default = kafka;
 
 // src/kafka/consumerInIt.ts
-var show_fare_consumer = kafkaClient_default.consumer({ groupId: "show-fare-group" });
 var captains_fetched_consumer = kafkaClient_default.consumer({ groupId: "captains-fetched-group" });
-var captain_not_available = kafkaClient_default.consumer({ groupId: "captain-not-available" });
 var ride_confirmed_notify_user = kafkaClient_default.consumer({ groupId: "ride-confirmed-notify-user-group" });
 var ride_cancelled_notify_captain = kafkaClient_default.consumer({ groupId: "ride-cancelled-notify-captain-group" });
 var payment_request_notify_user = kafkaClient_default.consumer({ groupId: "payment-request-notify-user-group" });
 var payment_processed_notify_captain = kafkaClient_default.consumer({ groupId: "payment-processed-notify-captain" });
 async function consumerInit() {
   await Promise.all([
-    show_fare_consumer.connect(),
     captains_fetched_consumer.connect(),
-    captain_not_available.connect(),
     ride_confirmed_notify_user.connect(),
     ride_cancelled_notify_captain.connect(),
     payment_request_notify_user.connect(),
@@ -79,32 +75,6 @@ function getIO() {
   if (!io) throw new Error(`Socket not initialized!`);
   return io;
 }
-
-// src/kafka/handlers/captainNotAvailable.handler.ts
-async function captainNotAvailableHandler({ message }) {
-  try {
-    const { rideData } = JSON.parse(message.value.toString());
-    const { userId } = rideData;
-    const io3 = getIO();
-    io3.to(userId).emit("no-captain-found", { rideData });
-  } catch (error) {
-    throw new Error("Error in getting captain-not-available handler: " + error.message);
-  }
-}
-var captainNotAvailable_handler_default = captainNotAvailableHandler;
-
-// src/kafka/consumers/captainNotAvailabe.consumer.ts
-async function captainNotAvailable() {
-  try {
-    await captain_not_available.subscribe({ topic: "no-captain-found-notify-gateway", fromBeginning: true });
-    await captain_not_available.run({
-      eachMessage: captainNotAvailable_handler_default
-    });
-  } catch (error) {
-    throw new Error("Error in getting captain-not-available request: " + error.message);
-  }
-}
-var captainNotAvailabe_consumer_default = captainNotAvailable;
 
 // src/kafka/handlers/captainsFetched.handler.ts
 async function captainsFetchedHandler({ message }) {
@@ -169,7 +139,7 @@ var paymentProcessedNotifyCaptain_handler_default = paymentProcessedNotifyCaptai
 // src/kafka/consumers/paymentProccessedNotifyCaptain.consumer.ts
 async function paymentProcessedNotifyCaptain() {
   try {
-    await payment_processed_notify_captain.subscribe({ topic: "payment-processed-notify-captain", fromBeginning: true });
+    await payment_processed_notify_captain.subscribe({ topic: "payment-settled", fromBeginning: false });
     await payment_processed_notify_captain.run({
       eachMessage: paymentProcessedNotifyCaptain_handler_default
     });
@@ -209,7 +179,8 @@ var paymentRequested_consumer_default = paymentRequest;
 async function rideCancelledHandler({ message }) {
   try {
     const { rideData } = JSON.parse(message.value.toString());
-    const { rideId, captainId } = rideData;
+    const { rideId, captainId } = rideData ?? {};
+    if (!captainId) return;
     const io3 = getIO();
     io3.to(captainId).emit("ride-cancelled", { rideData });
     await redis_default.del(`ride:${rideId}`);
@@ -222,7 +193,7 @@ var rideCancelled_handler_default = rideCancelledHandler;
 // src/kafka/consumers/rideCancelled.consumer.ts
 async function rideCancelled() {
   try {
-    await ride_cancelled_notify_captain.subscribe({ topic: "ride-cancelled-notify-captain", fromBeginning: true });
+    await ride_cancelled_notify_captain.subscribe({ topic: "ride-cancelled", fromBeginning: false });
     await ride_cancelled_notify_captain.run({
       eachMessage: rideCancelled_handler_default
     });
@@ -248,7 +219,7 @@ var rideConfirmedNotify_handler_default = rideConfirmedNotifyHandler;
 // src/kafka/consumers/rideConfirmedNotify.consumer.ts
 async function rideConfirmedNotifyUser() {
   try {
-    await ride_confirmed_notify_user.subscribe({ topic: "ride-confirmed-notify-user", fromBeginning: true });
+    await ride_confirmed_notify_user.subscribe({ topic: "ride-confirmed", fromBeginning: false });
     await ride_confirmed_notify_user.run({
       eachMessage: rideConfirmedNotify_handler_default
     });
@@ -258,52 +229,18 @@ async function rideConfirmedNotifyUser() {
 }
 var rideConfirmedNotify_consumer_default = rideConfirmedNotifyUser;
 
-// src/kafka/handlers/showFare.handler.ts
-async function showFareHandler({ message }) {
-  try {
-    const { fareDetails, userId } = JSON.parse(message.value.toString());
-    console.log("fareDetails: ", fareDetails);
-    const io3 = getIO();
-    console.log("io instance exists:", !!io3);
-    console.log("Connected socket IDs:", Array.from(io3.sockets.sockets.keys()));
-    console.log("Rooms:", Array.from(io3.sockets.adapter.rooms.keys()));
-    console.log("Emitting to userId:", userId, typeof userId);
-    io3.to(userId).emit("fare-fetched", { userId, fareDetails });
-  } catch (error) {
-    console.error("showFareHandler error:", error);
-    if (error instanceof Error) {
-      throw new Error("Error in getting show-fare handler: " + error.message);
-    }
-  }
-}
-var showFare_handler_default = showFareHandler;
-
-// src/kafka/consumers/showFare.consumer.ts
-async function showFare() {
-  try {
-    await show_fare_consumer.subscribe({ topic: "show-fare", fromBeginning: true });
-    await show_fare_consumer.run({
-      eachMessage: showFare_handler_default
-    });
-  } catch (error) {
-    if (error instanceof Error) {
-      throw new Error("Error in getting show-fare request: " + error.message);
-    }
-  }
-}
-var showFare_consumer_default = showFare;
-
 // src/kafka/kafkaAdmin.ts
 async function kafkaInit() {
   const admin = kafkaClient_default.admin();
   console.log("Admin connecting...");
   await admin.connect();
   console.log("Admin connected...");
-  const topics = ["show-fare", "no-captain-found-notify-gateway", "captains-fetched", "payment-processed-notify-captain", "payment-requested-notify-user", "ride-cancelled-notify-captain", "ride-confirmed-notify-user"];
+  const topics = ["captains-fetched", "payment-requested-notify-user", "payment-settled", "ride-confirmed", "ride-cancelled"];
   const existingTopics = await admin.listTopics();
   const topicsToCreate = topics.filter((t) => !existingTopics.includes(t));
   if (topicsToCreate.length > 0) {
     await admin.createTopics({
+      waitForLeaders: true,
       topics: topicsToCreate.map((t) => ({ topic: t, numPartitions: 1 }))
     });
   }
@@ -315,31 +252,46 @@ var kafkaAdmin_default = kafkaInit;
 // src/kafka/producerInIt.ts
 import { Partitioners } from "kafkajs";
 var producer = kafkaClient_default.producer({
-  createPartitioner: Partitioners.LegacyPartitioner
+  createPartitioner: Partitioners.LegacyPartitioner,
+  // fail quickly, as requests wait for the send
+  retry: { initialRetryTime: 300, retries: 3 }
 });
 async function producerInit() {
   await producer.connect();
 }
 
 // src/kafka/index.kafka.ts
+var MAX_RETRIES = 5;
+var RETRY_DELAY = 5e3;
 var startKafka = async () => {
-  try {
-    await kafkaAdmin_default();
-    console.log("Consumer initialization...");
-    await consumerInit();
-    console.log("Consumer initialized...");
-    console.log("Producer initialization...");
-    await producerInit();
-    console.log("Producer initializated");
-    await showFare_consumer_default();
-    await captainsFetched_consumer_default();
-    await captainNotAvailabe_consumer_default();
-    await rideConfirmedNotify_consumer_default();
-    await rideCancelled_consumer_default();
-    await paymentRequested_consumer_default();
-    await paymentProccessedNotifyCaptain_consumer_default();
-  } catch (error) {
-    console.log("error in initializing kafka: ", error);
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      await kafkaAdmin_default();
+      console.log("Consumer initialization...");
+      await consumerInit();
+      console.log("Consumer initialized...");
+      console.log("Producer initialization...");
+      await producerInit();
+      console.log("Producer initialized.");
+      await captainsFetched_consumer_default();
+      await rideConfirmedNotify_consumer_default();
+      await rideCancelled_consumer_default();
+      await paymentRequested_consumer_default();
+      await paymentProccessedNotifyCaptain_consumer_default();
+      console.log("Kafka initialized successfully.");
+      return;
+    } catch (error) {
+      console.error(
+        `Kafka initialization failed (${attempt}/${MAX_RETRIES})`,
+        error
+      );
+      if (attempt === MAX_RETRIES) {
+        console.error("Maximum retry attempts reached.");
+        throw error;
+      }
+      console.log(`Retrying in ${RETRY_DELAY / 1e3} seconds...`);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
+    }
   }
 };
 var index_kafka_default = startKafka;
@@ -436,6 +388,7 @@ async function sendProducerMessage(topic, data) {
     console.log(`${topic} sent`);
   } catch (error) {
     console.log(`error in sending ${topic}: ${error}`);
+    throw new Error("Could not send the event, try again!");
   }
 }
 var producerTemplate_default = sendProducerMessage;
@@ -534,16 +487,15 @@ app.get("/", (req, res) => {
   res.send("Hello! Suraj, I am gateway-service");
 });
 app.use("/location-update", locationUpdates_route_default);
-index_kafka_default();
+await index_kafka_default();
 var USER_SERVICE_HOST = process.env.USER_SERVICE_HOST || "localhost";
 var CAPTAIN_SERVICE_HOST = process.env.CAPTAIN_SERVICE_HOST || "localhost";
-var RIDE_SERVICE_HOST = process.env.RIDE_SERVICE_HOST || "localhost";
-var FARE_SERVICE_HOST = process.env.FARE_SERVICE_HOST || "localhost";
 var PAYMENT_SERVICE_HOST = process.env.PAYMENT_SERVICE_HOST || "localhost";
+app.use("/captain/internal", (req, res) => {
+  res.sendStatus(404);
+});
 app.use("/user", rateLimiter_middleware_default, proxy(`http://${USER_SERVICE_HOST}:4001`));
 app.use("/captain", rateLimiter_middleware_default, proxy(`http://${CAPTAIN_SERVICE_HOST}:4002`));
-app.use("/rides", rateLimiter_middleware_default, proxy(`http://${RIDE_SERVICE_HOST}:4003`));
-app.use("/fare", rateLimiter_middleware_default, proxy(`http://${FARE_SERVICE_HOST}:4004`));
 app.use("/payment", userAuth_middleware_default, rateLimiter_middleware_default, proxy(`http://${PAYMENT_SERVICE_HOST}:4005`, {
   proxyReqOptDecorator: (proxyReqOpts, srcReq) => {
     console.log("SRC REQ::::::::::: ", srcReq.user);
@@ -584,6 +536,6 @@ io2.on("connection", (socket) => {
     console.log("socket disconnected: ", socket.id);
   });
 });
-httpServer.listen(Number(process.env.PORT), "0.0.0.0", () => {
+httpServer.listen(Number(process.env.GATEWAY_PORT), "0.0.0.0", () => {
   console.log("Gateway is running");
 });
