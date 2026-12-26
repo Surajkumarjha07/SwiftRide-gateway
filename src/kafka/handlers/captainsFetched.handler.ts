@@ -5,7 +5,7 @@ async function captainsFetchedHandler({ message }: EachMessagePayload) {
     try {
         const { captains, rideData } = JSON.parse(message.value!.toString());
 
-        console.log('captains: ', captains);
+        console.log(`notifying ${captains.length} captains`);
 
         const io = getIO();
 

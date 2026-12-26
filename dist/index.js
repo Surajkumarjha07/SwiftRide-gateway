@@ -80,7 +80,7 @@ function getIO() {
 async function captainsFetchedHandler({ message }) {
   try {
     const { captains, rideData } = JSON.parse(message.value.toString());
-    console.log("captains: ", captains);
+    console.log(`notifying ${captains.length} captains`);
     const io3 = getIO();
     for (const captain of captains) {
       let { captainId } = captain;
@@ -479,6 +479,13 @@ var corsOptions = {
 var app = express();
 var httpServer = createServer(app);
 var io2 = InitializeSocket(httpServer, corsOptions);
+var USER_SERVICE_HOST = process.env.USER_SERVICE_HOST || "localhost";
+var CAPTAIN_SERVICE_HOST = process.env.CAPTAIN_SERVICE_HOST || "localhost";
+var PAYMENT_SERVICE_HOST = process.env.PAYMENT_SERVICE_HOST || "localhost";
+app.post("/payment/webhooks/razorpay", proxy(`http://${PAYMENT_SERVICE_HOST}:4005`, {
+  parseReqBody: false,
+  proxyReqPathResolver: () => "/webhooks/razorpay"
+}));
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -488,9 +495,6 @@ app.get("/", (req, res) => {
 });
 app.use("/location-update", locationUpdates_route_default);
 await index_kafka_default();
-var USER_SERVICE_HOST = process.env.USER_SERVICE_HOST || "localhost";
-var CAPTAIN_SERVICE_HOST = process.env.CAPTAIN_SERVICE_HOST || "localhost";
-var PAYMENT_SERVICE_HOST = process.env.PAYMENT_SERVICE_HOST || "localhost";
 app.use("/captain/internal", (req, res) => {
   res.sendStatus(404);
 });
@@ -498,7 +502,6 @@ app.use("/user", rateLimiter_middleware_default, proxy(`http://${USER_SERVICE_HO
 app.use("/captain", rateLimiter_middleware_default, proxy(`http://${CAPTAIN_SERVICE_HOST}:4002`));
 app.use("/payment", userAuth_middleware_default, rateLimiter_middleware_default, proxy(`http://${PAYMENT_SERVICE_HOST}:4005`, {
   proxyReqOptDecorator: (proxyReqOpts, srcReq) => {
-    console.log("SRC REQ::::::::::: ", srcReq.user);
     if (srcReq.user) {
       proxyReqOpts.headers = {
         ...proxyReqOpts.headers,
